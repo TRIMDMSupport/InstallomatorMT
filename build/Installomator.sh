@@ -339,7 +339,7 @@ if [[ $(/usr/bin/arch) == "arm64" ]]; then
     fi
 fi
 VERSION="10.6MT"
-VERSIONDATE="2026-11-18"
+VERSIONDATE="2026-11-23"
 
 # MARK: Functions
 
@@ -2331,8 +2331,8 @@ topnotch)
 utm)
     name="UTM"
     type="dmg"
-    appNewVersion="4.7.4"
-    downloadURL="https://github.com/utmapp/UTM/releases/download/v${appNewVersion}/UTM.dmg"
+    downloadURL=$(downloadURLFromGit utmapp UTM )
+    appNewVersion=$(versionFromGit utmapp UTM )
     expectedTeamID="WDNLXAD4W8"
     ;;
 vlc_local)
