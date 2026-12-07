@@ -339,7 +339,7 @@ if [[ $(/usr/bin/arch) == "arm64" ]]; then
     fi
 fi
 VERSION="10.6MT"
-VERSIONDATE="2026-11-23"
+VERSIONDATE="2026-12-07"
 
 # MARK: Functions
 
@@ -1591,12 +1591,17 @@ androidfiletransfer)
 antigravity)
     name="Antigravity"
     type="dmg"
-    manifest_data=$(curl -fsSL "https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-arm64-mac.yml")
-    appNewVersion=$(echo "$manifest_data" | grep "^version:" | sed -E "s/^version:[[:space:]]*['\"]?([0-9.]+).*/\1/")
-    downloadURL=$(echo "$manifest_data" | grep -oEi "https://[a-zA-Z0-9./_-]+/Antigravity\.dmg" | head -n 1)
+    antigravityDownloadPage=$(curl -fsL --compressed "https://antigravity.google/download")
+    if [[ $(arch) == "arm64" ]]; then
+        antigravityArch="darwin-arm"
+    else
+        antigravityArch="darwin-x64"
+    fi
+    downloadURL=$(echo "$antigravityDownloadPage" | grep -Eo "https://storage\\.googleapis\\.com/antigravity-public/antigravity-hub/[0-9]+(\\.[0-9]+)+-[0-9]+/${antigravityArch}/Antigravity\\.dmg" | head -n 1)
+    appNewVersion=$(echo "$downloadURL" | sed -E 's#.*/antigravity-hub/([0-9]+(\.[0-9]+)+)-[0-9]+/darwin-.*/Antigravity\.dmg$#\1#')
     expectedTeamID="EQHXZ8M8AV"
     ;;
-apidog)
+    apidog)
     name="apidog"
     type="appInDmgInZip"
     appNewVersion="$(curl -s https://apidog.canny.io/changelog | sed -n 's/.*Most recent update: \([0-9.]*\).*/\1/p')"
