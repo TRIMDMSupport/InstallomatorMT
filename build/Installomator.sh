@@ -339,7 +339,7 @@ if [[ $(/usr/bin/arch) == "arm64" ]]; then
     fi
 fi
 VERSION="10.6MT"
-VERSIONDATE="2026-12-07"
+VERSIONDATE="2026-12-08"
 
 # MARK: Functions
 
@@ -2392,11 +2392,14 @@ webexteams)
 wireshark)
     name="Wireshark"
     type="dmg"
-    appNewVersion="4.6.2"
-    downloadURL="https://2.na.dl.wireshark.org/osx/Wireshark%20${appNewVersion}.dmg"
+    # Wireshark is a universal binary as of 4.6.0
+    # while the feed URL contains 'x86-64', the download works on both Intel and Apple silicon
+    sparkleFeed=$(curl -fs "https://www.wireshark.org/update/0/Wireshark/4.6.0/macOS/x86-64/en-US/stable.xml")
+    appNewVersion=$(echo "$sparkleFeed" | xpath '(//rss/channel/item/enclosure/@sparkle:version)[1]' 2>/dev/null | cut -d '"' -f 2)
+    downloadURL=$(echo "$sparkleFeed" | xpath '(//rss/channel/item/enclosure/@url)[1]' 2>/dev/null | cut -d '"' -f 2)
     expectedTeamID="7Z6EMTD2C6"
     ;;
-xmind)
+    xmind)
     name="Xmind"
     type="dmg"
     downloadURL="https://xmind.app/zen/download/mac/"
