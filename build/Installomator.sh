@@ -2211,11 +2211,11 @@ openjdk27)
     archiveName="$(basename "$downloadURL")"
     appNewVersion=$(echo "$downloadURL" | sed -E 's/.*openjdk-([0-9a-zA-Z.+]+)_macos-.*/\1/')
 
-    # Célkönyvtár és a kibontott JDK bundle neve
+    # Célkönyvtár és a dinamikus JDK bundle név (pl. jdk-27.0.1.1.jdk)
     targetDir="/Library/Java/JavaVirtualMachines"
-    appName="jdk-27.jdk"
+    appName="jdk-${appNewVersion}.jdk"
 
-    # Verziólekérdezés a már meglévő telepítés ellenőrzéséhez
+    # Verziólekérdezés: ellenőrzi, hogy ez a konkrét verzió telepítve van-e már
     appCustomVersion() {
         local infoPlist="${targetDir}/${appName}/Contents/Info.plist"
         if [[ -f "$infoPlist" ]]; then
