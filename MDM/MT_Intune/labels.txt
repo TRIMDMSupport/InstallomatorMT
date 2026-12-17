@@ -54,6 +54,7 @@ nudge
 obs
 obsidian
 omnissahorizonclient
+openjdk27
 packages
 particulars
 podmancli
