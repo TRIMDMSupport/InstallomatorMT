@@ -1,15 +1,15 @@
 openjdk27)
     name="OpenJDK 27"
-    type="tbz"
+    type="zip"
 
-    # Architektúra meghatározása
+    # Architektúra kiválasztása (Apple Silicon vs Intel)
     if [[ $(arch) == "arm64" ]]; then
         archTag="macos-aarch64"
     else
         archTag="macos-x64"
     fi
 
-    # Legfrissebb letöltési link és verziószám
+    # Legfrissebb letöltési link és verziószám meghatározása
     downloadURL=$(curl -fsSL "https://jdk.java.net/27/" | grep -oE "https://download\.java\.net/java/[^\"']*${archTag}_bin\.tar\.gz" | head -1)
     archiveName="$(basename "$downloadURL")"
     appNewVersion=$(echo "$downloadURL" | sed -E 's/.*openjdk-([0-9a-zA-Z.+]+)_macos-.*/\1/')
@@ -17,7 +17,10 @@ openjdk27)
     targetDir="/Library/Java/JavaVirtualMachines"
     appName="jdk-${appNewVersion}.jdk"
 
-    # Helyi verzió lekérdezése
+    # Kötelező az Installomator számára
+    expectedTeamID="VB5E2TV963"
+
+    # Verziólekérdezés a célhelyről
     appCustomVersion() {
         local infoPlist="${targetDir}/${appName}/Contents/Info.plist"
         if [[ -f "$infoPlist" ]]; then
@@ -25,42 +28,35 @@ openjdk27)
         fi
     }
 
-    # Kikerüljük az spctl hibát az expectedTeamID elrejtésével a belső függvény elől,
-    # és kézi aláírás-ellenőrzéssel végezzük el a telepítést az installerTool-ban:
-    expectedTeamID=""
-
+    # Kicsomagolás, hitelesítés és mozgatás
     installerTool() {
-        local oracleTeamID="VB5E2TV963"
-        local extractedDir="${tmpDir}/${appName}"
-        local javaBin="${extractedDir}/Contents/Home/bin/java"
+        # 1. Kicsomagoljuk a tar.gz archívumot
+        tar -xzf "${tmpDir}/${archiveName}" -C "${tmpDir}" || return 1
 
-        # 1. Kicsomagolás
-        tar -xzf "${tmpDir}/${archiveName}" -C "${tmpDir}"
+        local extractedApp="${tmpDir}/${appName}"
+        local javaBin="${extractedApp}/Contents/Home/bin/java"
 
-        if [[ ! -d "$extractedDir" ]]; then
-            printlog "HIBA: A kicsomagolt mappa nem található: $extractedDir"
-            return 1
+        if [[ ! -d "$extractedApp" ]]; then
+            printlog "HIBA: A kicsomagolt mappa nem található: $extractedApp"
+            return 2
         fi
 
-        # 2. Oracle Developer ID Team ellenőrzése a binárison (codesign)
+        # 2. Oracle Developer ID Team ellenőrzése a binárison (codesign segítségével)
         local currentTeamID
         currentTeamID=$(codesign -dv --verbose=4 "$javaBin" 2>&1 | awk -F'=' '/TeamIdentifier=/ {print $2}')
 
-        if [[ "$currentTeamID" != "$oracleTeamID" ]]; then
-            printlog "HIBA: Kódaláírási Team ID eltérés! Várt: $oracleTeamID, talált: $currentTeamID"
-            return 2
+        if [[ "$currentTeamID" != "$expectedTeamID" ]]; then
+            printlog "HIBA: A Team ID nem egyezik! Várt: $expectedTeamID, talált: $currentTeamID"
+            return 3
         fi
         printlog "Hitelesítve: Oracle America, Inc. ($currentTeamID)"
 
-        # 3. Másolás a végleges helyre
+        # 3. Telepítés a végleges helyre
         mkdir -p "$targetDir"
-        ditto "$extractedDir" "${targetDir}/${appName}"
+        ditto "$extractedApp" "${targetDir}/${appName}" || return 4
 
-        # 4. Gatekeeper karantén feloldása
+        # 4. Karantén flag eltávolítása, hogy a Gatekeeper ne blokkolja terminálból
         xattr -dr com.apple.quarantine "${targetDir}/${appName}" 2>/dev/null || true
-
-        # 5. Kicsomagolt ideiglenes mappa törlése, hogy a belső rutin már ne fusson rá mégegyszer
-        rm -rf "$extractedDir"
     }
 
     blockingProcesses=(
