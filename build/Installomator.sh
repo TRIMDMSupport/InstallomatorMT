@@ -339,7 +339,7 @@ if [[ $(/usr/bin/arch) == "arm64" ]]; then
     fi
 fi
 VERSION="10.6MT"
-VERSIONDATE="2026-12-17"
+VERSIONDATE="2026-12-18"
 
 # MARK: Functions
 
@@ -1888,6 +1888,20 @@ krita)
     appNewVersion="5.2.2"
     downloadURL="https://download.kde.org/stable/krita/${appNewVersion}/krita-${appNewVersion}.dmg"
     expectedTeamID="5433B4KXM8"
+    ;;
+libericajdk25)
+    name="Liberica JDK 25"
+    type="pkgInDmg"
+    packageID="com.bell-sw.liberica.jdk25"
+    downloadURL="https://download.bell-sw.com/java/25.0.5.1+5/bellsoft-jdk25.0.5.1+5-macos-aarch64.dmg"
+    appNewVersion="25.0.5.1"
+    expectedTeamID="8LBATW8FZA"
+    blockingProcesses=( NONE )
+    appCustomVersion() {
+        if [[ -d "/Library/Java/JavaVirtualMachines/liberica-jdk-25.jdk" ]]; then
+            defaults read "/Library/Java/JavaVirtualMachines/liberica-jdk-25.jdk/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null
+        fi
+    }
     ;;
 logitechoptionsplus)
     name="Logi Options+"

@@ -36,6 +36,7 @@ keepassxc
 keka
 keystoreexplorer
 krita
+libericajdk25
 logitechoptionsplus
 loom
 macpass
