@@ -7,10 +7,11 @@ VFA_SCRIPT="$INSTALLOMATOR_DIR/MT_Intune_VFA.sh"
 INSTALLOMATOR_SCRIPT="$INSTALLOMATOR_DIR/Installomator.sh"
 
 # --- Segédfüggvények (Intune-barát tiszta logolás, ANSI kódok és 'echo -e' nélkül) ---
-log_info()    { printf "[INFO] %s\n" "$1"; }
-log_success() { printf "[SUCCESS] %s\n" "$1"; }
-log_warn()    { printf "[WARN] %s\n" "$1" >&2; }
-log_error()   { printf "[ERROR] %s\n" "$1" >&2; exit 1; }
+log_format()  { printf "[%s] [%-7s] %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2"; }
+log_info()    { log_format "INFO" "$1"; }
+log_success() { log_format "SUCCESS" "$1"; }
+log_warn()    { log_format "WARN" "$1" >&2; }
+log_error()   { log_format "ERROR" "$1" >&2; exit 1; }
 
 # --- 1. Hálózat és DNS ellenőrzése (Max 30 másodpercig vár az internetkapcsolatra) ---
 check_network() {

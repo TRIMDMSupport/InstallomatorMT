@@ -11,10 +11,11 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 # --- 1. TISZTA ÉS OLVASHATÓ LOGOLÁS (ANSI kódok nélkül az Intune konzolhoz) ---
 # Az Intune konzol nem tudja értelmezni az ANSI színkódokat (pl. \033[0;32m), 
 # így azok korábban olvashatatlan karakterláncként jelentek meg a riportokban.
-log_info()    { printf "[%s] [INFO]    %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$1"; }
-log_success() { printf "[%s] [SUCCESS] %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$1"; }
-log_warn()    { printf "[%s] [WARN]    %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >&2; }
-log_error()   { printf "[%s] [ERROR]   %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >&2; exit 1; }
+log_format()  { printf "[%s] [%-7s] %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2"; }
+log_info()    { log_format "INFO" "$1"; }
+log_success() { log_format "SUCCESS" "$1"; }
+log_warn()    { log_format "WARN" "$1" >&2; }
+log_error()   { log_format "ERROR" "$1" >&2; exit 1; }
 
 # --- 2. CAFFEINE ÉS KILÉPÉSKEZELÉS TRAP HASZNÁLATÁVAL (Alváspreventálás) ---
 # Megakadályozzuk, hogy a gép elaludjon a telepítés közben. 
@@ -67,6 +68,7 @@ dialogUpdate() {
     fi
 }
 
+# --- Frissített kimenet-ellenőrző függvény (új regex szűréssel) ---
 checkCmdOutput () {
     local checkOutput="$1"
     local exitStatus
@@ -83,8 +85,11 @@ checkCmdOutput () {
     if [[ ${exitStatus} -eq 0 ]]; then
         log_success "${item} sikeresen telepítve."
         local selectedOutput
-        selectedOutput="$(echo "${checkOutput}" | grep --binary-files=text -E ": (REQ|ERROR|WARN)" || true)"
-        echo "$selectedOutput"
+        # ÚJ REGEX: Kiszűri a REQ, ERROR és WARN sorokat az új [LEVEL  ] formátum szerint
+        selectedOutput="$(echo "${checkOutput}" | grep --binary-files=text -E "\[(REQ|ERROR|WARN)\s*\]" || true)"
+        if [[ -n "$selectedOutput" ]]; then
+            echo "$selectedOutput"
+        fi
     else
         log_error "HIBA a(z) ${item} telepítése során. Exit kód: ${exitStatus}\n${checkOutput}"
     fi

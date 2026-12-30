@@ -121,7 +121,8 @@ printlog(){
     [ -z "$2" ] && 2=INFO
     log_message=$1
     log_priority=$2
-    timestamp=$(date +%F\ %T)
+    # Egységesített időbélyeg formátum
+    timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     # Check if log file is bigger than 50MB, if it is then append filename with a date
     if [[ $(find "$log_location" -type f -size +50000000c 2>/dev/null) ]]; then
         mv $log_location "${log_location%.log}_$(date +%F-%H-%M).log"
@@ -162,12 +163,19 @@ printlog(){
     fi
 
     # If our logging level is greaterthan or equal to our set level then output locally.
-    if [[ ${levels[$log_priority]} -ge ${levels[$LOGGING]} ]]; then
+   if [[ ${levels[$log_priority]} -ge ${levels[$LOGGING]} ]]; then
         while IFS= read -r logmessage; do
+            # Logolási szint fix 7 karakteres igazítása (pl. "REQ    ", "INFO   ")
+            local formatted_priority
+            formatted_priority=$(printf '%-7s' "$log_priority")
+            
+            # Egységesített sor felépítése
+            local formatted_line="[$timestamp] [$formatted_priority] ${label}: ${logmessage}"
+            
             if [[ "$(whoami)" == "root" ]]; then
-                echo "$timestamp" : "${log_priority}${space_char} : $label : ${logmessage}" | tee -a $log_location
+                echo "$formatted_line" | tee -a "$log_location"
             else
-                echo "$timestamp" : "${log_priority}${space_char} : $label : ${logmessage}"
+                echo "$formatted_line"
             fi
         done <<< "$log_message"
     fi
