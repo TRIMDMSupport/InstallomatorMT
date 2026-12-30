@@ -2,9 +2,45 @@
 
 cleanupAndExit() { # $1 = exit code, $2 message, $3 level
     if [ -n "$dmgmount" ]; then
+    # =========================================================================
+    # --- CSOVEZETEKEK (FIFO) ES HATTERFOLYAMATOK TAKARITASA ---
+    # =========================================================================
+    # Első lépésként lelőjük a háttérben futó olvasókat, különben zárolják a mappát
+    if [[ -n "$downloadPipePID" ]]; then
+        printlog "Killing lingering download pipe process ($downloadPipePID)" DEBUG
+        killProcess "$downloadPipePID"
+    fi
+    if [[ -n "$installPipePID" ]]; then
+        printlog "Killing lingering install pipe process ($installPipePID)" DEBUG
+        killProcess "$installPipePID"
+    fi
+
+    # Explicit módon töröljük magukat a FIFO állományokat is a felesleges zárolások ellen
+    if [[ -d "$tmpDir" ]]; then
+        if [[ -e "$tmpDir/downloadpipe" ]]; then
+            printlog "Cleaning up download FIFO pipe..." DEBUG
+            rm -f "$tmpDir/downloadpipe"
+        fi
+        if [[ -e "$tmpDir/installpipe" ]]; then
+            printlog "Cleaning up install FIFO pipe..." DEBUG
+            rm -f "$tmpDir/installpipe"
+        fi
+    fi
+    # =========================================================================
+
         # unmount disk image
         printlog "Unmounting $dmgmount" DEBUG
-        unmountingOut=$(hdiutil detach "$dmgmount" 2>&1)
+        
+        local macos_major
+        macos_major=$(sw_vers -productVersion | cut -d. -f1)
+        
+        if [[ "$macos_major" -ge 27 ]]; then
+            # Új macOS 27+ kompatibilis eject parancs
+            unmountingOut=$(diskutil eject "$dmgmount" 2>&1)
+        else
+            # Klasszikus hdiutil detach
+            unmountingOut=$(hdiutil detach "$dmgmount" 2>&1)
+        fi
         printlog "Debugging enabled, Unmounting output was:\n$unmountingOut" DEBUG
     fi
     if [ "$DEBUG" -ne 1 ]; then
@@ -43,8 +79,9 @@ runAsUser() {
 
 reloadAsUser() {
     if [[ $currentUser != "loginwindow" ]]; then
+        local uid
         uid=$(id -u "$currentUser")
-        su - $currentUser -c "${@}"
+        launchctl asuser "$uid" sudo -u "$currentUser" "$@"
     fi
 }
 
@@ -603,17 +640,37 @@ installAppWithPath() { # $1: path to app to install in $targetDir $2: path to fo
 mountDMG() {
     # mount the dmg
     printlog "Mounting $tmpDir/$archiveName"
+    
+    local macos_major
+    macos_major=$(sw_vers -productVersion | cut -d. -f1)
+    
     # always pipe 'Y\n' in case the dmg requires an agreement
-    dmgmountOut=$(echo 'Y'$'\n' | hdiutil attach "$tmpDir/$archiveName" -nobrowse -readonly )
-    dmgmountStatus=$(echo $?)
-    dmgmount=$(echo $dmgmountOut | tail -n 1 | cut -c 54- )
+    if [[ "$macos_major" -ge 27 ]]; then
+        printlog "Using modern diskutil image attach (macOS 27+)..." DEBUG
+        # Új macOS 27+ kompatibilis parancs, a stderr-t elnémítjuk a warningok elkerülésére
+        dmgmountOut=$(echo 'Y'$'\n' | diskutil image attach --mountOptions nobrowse --readOnly "$tmpDir/$archiveName" 2>/dev/null)
+        dmgmountStatus=$?
+        
+        # Ha az új diskutil valamiért elbukna (ismert OS-szintű bugok miatt), próbáljuk meg a hdiutil-t fallbackként
+        if [[ $dmgmountStatus -ne 0 ]]; then
+            printlog "diskutil image attach failed (code $dmgmountStatus). Falling back to hdiutil..." WARN
+            dmgmountOut=$(echo 'Y'$'\n' | hdiutil attach "$tmpDir/$archiveName" -nobrowse -readonly 2>/dev/null)
+            dmgmountStatus=$?
+        fi
+    else
+        # Régebbi macOS rendszerek támogatása, elnémított warning-gal
+        dmgmountOut=$(echo 'Y'$'\n' | hdiutil attach "$tmpDir/$archiveName" -nobrowse -readonly 2>/dev/null)
+        dmgmountStatus=$?
+    fi
+
+    # HIBAJAVÍTÁS: A törékeny 'cut -c 54-' helyett robusztus regex-alapú Volumes keresés
+    dmgmount=$(echo "$dmgmountOut" | grep -o '/Volumes/.*$' | head -n 1)
     deduplicatelogs "$dmgmountOut"
 
     if [[ $dmgmountStatus -ne 0 ]] ; then
-    #if ! dmgmount=$(echo 'Y'$'\n' | hdiutil attach "$tmpDir/$archiveName" -nobrowse -readonly | tail -n 1 | cut -c 54- ); then
         cleanupAndExit 3 "Error mounting $tmpDir/$archiveName error:\n$logoutput" ERROR
     fi
-    if [[ ! -e $dmgmount ]]; then
+    if [[ -z "$dmgmount" || ! -e "$dmgmount" ]]; then
         cleanupAndExit 3 "Error accessing mountpoint for $tmpDir/$archiveName error:\n$logoutput" ERROR
     fi
     printlog "Debugging enabled, dmgmount output was:\n$logoutput" DEBUG
