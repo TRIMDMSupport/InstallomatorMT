@@ -71,30 +71,50 @@ cleanupAndExit() { # $1 = exit code, $2 message, $3 level
 }
 
 runAsUser() {
-    if [[ $currentUser != "loginwindow" ]]; then
+    # Biztonsági ellenőrzés: Csak akkor futtatjuk, ha valódi fizikai felhasználó van bejelentkezve
+    if [[ -n "$currentUser" && "$currentUser" != "loginwindow" && "$currentUser" != "root" && "$currentUser" != "_mbsetupuser" ]]; then
+        local uid
         uid=$(id -u "$currentUser")
-        launchctl asuser $uid sudo -u $currentUser "$@"
+        launchctl asuser "$uid" sudo -u "$currentUser" "$@"
+    else
+        # Fallback: Ha nincs GUI user, futtassa simán rootként a háttérben
+        "$@"
     fi
 }
 
 reloadAsUser() {
-    if [[ $currentUser != "loginwindow" ]]; then
+    if [[ -n "$currentUser" && "$currentUser" != "loginwindow" && "$currentUser" != "root" && "$currentUser" != "_mbsetupuser" ]]; then
         local uid
         uid=$(id -u "$currentUser")
         launchctl asuser "$uid" sudo -u "$currentUser" "$@"
+    else
+        "$@"
     fi
 }
 
 displaydialog() { # $1: message $2: title
-    message=${1:-"Message"}
-    title=${2:-"Installomator"}
-    runAsUser osascript -e "button returned of (display dialog \"$message\" with  title \"$title\" buttons {\"Not Now\", \"Quit and Update\"} default button \"Quit and Update\" with icon POSIX file \"$LOGO\" giving up after $PROMPT_TIMEOUT)"
+    local raw_message=${1:-"Message"}
+    local raw_title=${2:-"Installomator"}
+    
+    # Idézőjelek biztonságos levédése az AppleScript számára
+    local escaped_message
+    escaped_message=$(echo "$raw_message" | sed 's/"/\\"/g')
+    local escaped_title
+    escaped_title=$(echo "$raw_title" | sed 's/"/\\"/g')
+    
+    runAsUser osascript -e "button returned of (display dialog \"$escaped_message\" with title \"$escaped_title\" buttons {\"Not Now\", \"Quit and Update\"} default button \"Quit and Update\" with icon POSIX file \"$LOGO\" giving up after $PROMPT_TIMEOUT)"
 }
 
 displaydialogContinue() { # $1: message $2: title
-    message=${1:-"Message"}
-    title=${2:-"Installomator"}
-    runAsUser osascript -e "button returned of (display dialog \"$message\" with  title \"$title\" buttons {\"Quit and Update\"} default button \"Quit and Update\" with icon POSIX file \"$LOGO\")"
+    local raw_message=${1:-"Message"}
+    local raw_title=${2:-"Installomator"}
+    
+    local escaped_message
+    escaped_message=$(echo "$raw_message" | sed 's/"/\\"/g')
+    local escaped_title
+    escaped_title=$(echo "$raw_title" | sed 's/"/\\"/g')
+    
+    runAsUser osascript -e "button returned of (display dialog \"$escaped_message\" with title \"$escaped_title\" buttons {\"Quit and Update\"} default button \"Quit and Update\" with icon POSIX file \"$LOGO\")"
 }
 
 displaynotification() { # $1: message $2: title
@@ -104,14 +124,15 @@ displaynotification() { # $1: message $2: title
     hubcli="/usr/local/bin/hubcli"
     swiftdialog="/usr/local/bin/dialog"
 
-    if [[ "$($swiftdialog --version | cut -d "." -f1)" -ge 2 && "$NOTIFY_DIALOG" -eq 1 ]]; then
-        "$swiftdialog" --notification --title "$title" --message "$message"
+    # Javítás: A SwiftDialog-ot MINDIG runAsUser segítségével indítjuk el, különben nem jelenik meg!
+    if [[ -x "$swiftdialog" && "$($swiftdialog --version | cut -d "." -f1)" -ge 2 && "$NOTIFY_DIALOG" -eq 1 ]]; then
+        runAsUser "$swiftdialog" --notification --title "$title" --message "$message"
     elif [[ -x "$manageaction" ]]; then
          "$manageaction" -message "$message" -title "$title" &
     elif [[ -x "$hubcli" ]]; then
          "$hubcli" notify -t "$title" -i "$message" -c "Dismiss"
-    elif [[ "$($swiftdialog --version | cut -d "." -f1)" -ge 2 ]]; then
-         "$swiftdialog" --notification --title "$title" --message "$message"
+    elif [[ -x "$swiftdialog" && "$($swiftdialog --version | cut -d "." -f1)" -ge 2 ]]; then
+         runAsUser "$swiftdialog" --notification --title "$title" --message "$message"
     else
         runAsUser osascript -e "display notification \"$message\" with title \"$title\""
     fi
@@ -473,15 +494,11 @@ checkRunningProcesses() {
 
 reopenClosedProcess() {
     # If Installomator closed any processes, let's get the app opened again
-    # credit: Søren Theilgaard (@theilgaard)
-
-    # don't reopen if REOPEN is not "yes"
     if [[ $REOPEN != yes ]]; then
         printlog "REOPEN=no, not reopening anything"
         return
     fi
 
-    # don't reopen in DEBUG mode 1
     if [[ $DEBUG -eq 1 ]]; then
         printlog "DEBUG mode 1, not reopening anything" DEBUG
         return
@@ -489,10 +506,10 @@ reopenClosedProcess() {
 
     if [[ $appClosed == 1 ]]; then
         printlog "Telling app $appName to open"
-        #runAsUser osascript -e "tell app \"$appName\" to open"
-        #runAsUser open -a "${appName}"
-        reloadAsUser "open -a \"${appName}\""
-        #reloadAsUser "open \"${(0)applist}\""
+        
+        # JAVÍTÁS: Nem egyetlen stringként adjuk át az open parancsot!
+        reloadAsUser open -a "${appName}"
+        
         processuser=$(ps aux | grep -i "${appName}" | grep -vi "grep" | awk '{print $1}')
         printlog "Reopened ${appName} as $processuser"
     else

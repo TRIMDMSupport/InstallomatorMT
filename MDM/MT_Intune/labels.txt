@@ -52,6 +52,10 @@ mongodbcompass
 nextpadplusplus
 notepadplusplus
 nudge
+nudge
+nudge
+nudge
+nudge
 obs
 obsidian
 omnissahorizonclient
